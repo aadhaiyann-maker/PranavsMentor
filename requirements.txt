@@ -1,0 +1,6 @@
+aiogram>=3.13.0
+openai>=1.50.0
+PyMuPDF>=1.24.0
+python-dotenv>=1.0.1
+aiosqlite>=0.20.0
+numpy>=1.26.0
