@@ -23,7 +23,7 @@ from src.tutor import ask_tutor, create_summary, generate_quiz
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+BOT_TOKEN = "".join(os.getenv("TELEGRAM_BOT_TOKEN", "").split())
 BOOKS_DIR = Path("books")
 BOOKS_DIR.mkdir(parents=True, exist_ok=True)
 
