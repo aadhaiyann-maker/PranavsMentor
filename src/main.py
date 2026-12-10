@@ -124,7 +124,8 @@ async def summary_command(message: Message):
 
 @dp.message(Command("quiz"))
 async def quiz_command(message: Message):
-    book = await get_latest_book()
+    profile = await get_profile(message.from_user.id)
+    book = await get_latest_book(message.from_user.id, profile)
     if not book or not book[2]:
         await message.answer("Please upload a text-based PDF book first.")
         return
@@ -148,7 +149,8 @@ async def ask_command(message: Message):
 
 
 async def answer_question(message: Message, question: str):
-    book = await get_latest_book()
+    profile = await get_profile(message.from_user.id)
+    book = await get_latest_book(message.from_user.id, profile)
     if not book or not book[2]:
         await message.answer("Please upload a PDF book first, then ask your question.")
         return
