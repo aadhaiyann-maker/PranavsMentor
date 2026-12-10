@@ -32,6 +32,18 @@ async def init_db():
                 answer TEXT NOT NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+
+            CREATE TABLE IF NOT EXISTS user_preferences (
+                user_id INTEGER PRIMARY KEY,
+                profile TEXT NOT NULL DEFAULT 'general'
+            );
+
+            CREATE TABLE IF NOT EXISTS profile_books (
+                user_id INTEGER NOT NULL,
+                profile TEXT NOT NULL,
+                book_id INTEGER NOT NULL,
+                PRIMARY KEY (user_id, profile)
+            );
         """)
         await db.commit()
 
@@ -91,3 +103,46 @@ async def get_history(user_id, limit=10):
             (user_id, limit)
         )
         return await cursor.fetchall()
+
+
+
+async def get_profile(user_id):
+    async with aiosqlite.connect(DB_PATH) as db:
+        cursor = await db.execute(
+            "SELECT profile FROM user_preferences WHERE user_id = ?",
+            (user_id,)
+        )
+        row = await cursor.fetchone()
+        return row[0] if row else "general"
+
+
+async def set_profile(user_id, profile):
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute(
+            """INSERT INTO user_preferences (user_id, profile) VALUES (?, ?)
+               ON CONFLICT(user_id) DO UPDATE SET profile = excluded.profile""",
+            (user_id, profile)
+        )
+        await db.commit()
+
+
+async def assign_profile_book(user_id, profile, book_id):
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute(
+            """INSERT INTO profile_books (user_id, profile, book_id) VALUES (?, ?, ?)
+               ON CONFLICT(user_id, profile) DO UPDATE SET book_id = excluded.book_id""",
+            (user_id, profile, book_id)
+        )
+        await db.commit()
+
+
+async def get_profile_book(user_id, profile):
+    async with aiosqlite.connect(DB_PATH) as db:
+        cursor = await db.execute(
+            """SELECT b.id, b.title FROM books b
+               JOIN profile_books p ON p.book_id = b.id
+               WHERE p.user_id = ? AND p.profile = ?""",
+            (user_id, profile)
+        )
+        row = await cursor.fetchone()
+        return row
