@@ -182,7 +182,6 @@ async def receive_pdf(message: Message):
             f"✅ Added **{title}** successfully!\n"
             f"Extracted {len(chunks)} text sections.\n\n"
             "Now ask a question, or use /summary or /quiz.",
-            parse_mode="Markdown",
         )
     except Exception:
         logger.exception("PDF processing failed")
