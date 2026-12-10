@@ -1,96 +1,68 @@
-
-from openai import AsyncOpenAI
 import os
+from openai import AsyncOpenAI
+
+_client = None
 
 
-client = AsyncOpenAI(
-    api_key=os.getenv("OPENAI_API_KEY")
+def get_client():
+    global _client
+    if _client is None:
+        api_key = os.getenv("OPENAI_API_KEY")
+        if not api_key:
+            raise RuntimeError("OPENAI_API_KEY is not configured.")
+        _client = AsyncOpenAI(api_key=api_key)
+    return _client
+
+
+SYSTEM_PROMPT = (
+    "You are PranavsMentor, a friendly and patient AI book tutor. "
+    "Use the supplied book excerpts as your primary source. "
+    "Cite page numbers exactly as provided. Never invent facts or page numbers. "
+    "If the excerpts do not contain the answer, say so clearly and ask the student "
+    "to upload the relevant book or share more context. Explain concepts simply."
+)
+
+
+async def ask_tutor(question, book_context, history=None):
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    for item in (history or [])[-10:]:
+        if isinstance(item, dict) and item.get("role") in ("user", "assistant"):
+            messages.append({"role": item["role"], "content": str(item.get("content", ""))})
+    messages.append({
+        "role": "user",
+        "content": (
+            f"BOOK EXCERPTS:\n{book_context or 'No book content is available yet.'}\n\n"
+            f"STUDENT QUESTION:\n{question}\n\n"
+            "Answer clearly and include the supplied page references."
+        ),
+    })
+    response = await get_client().chat.completions.create(
+        model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+        messages=messages,
+        temperature=0.3,
     )
+    return response.choices[0].message.content or "I couldn't create an answer. Please try again."
 
 
-    async def ask_tutor(question, book_context, history=None):
-        """
-            Answer a student's question using the selected book content.
-                """
-
-                    history = history or []
-
-                        messages = [
-                                {
-                                            "role": "system",
-                                                        "content": (
-                                                                        "You are Pranav's friendly AI Book Tutor. "
-                                                                                        "Teach clearly and patiently like an excellent teacher. "
-                                                                                                        "Use the provided book content as your main source. "
-                                                                                                                        "Do not invent page references or facts. "
-                                                                                                                                        "If the answer is not available in the provided content, "
-                                                                                                                                                        "say so honestly. Include page numbers when available."
-                                                                                                                                                                    )
-                                                                                                                                                                            }
-                                                                                                                                                                                ]
-
-                                                                                                                                                                                    for item in history[-10:]:
-                                                                                                                                                                                            messages.append(item)
-
-                                                                                                                                                                                                messages.append({
-                                                                                                                                                                                                        "role": "user",
-                                                                                                                                                                                                                "content": (
-                                                                                                                                                                                                                            f"BOOK CONTENT:\n{book_context}\n\n"
-                                                                                                                                                                                                                                        f"STUDENT QUESTION:\n{question}\n\n"
-                                                                                                                                                                                                                                                    "Explain the answer simply with examples when useful."
-                                                                                                                                                                                                                                                            )
-                                                                                                                                                                                                                                                                })
-
-                                                                                                                                                                                                                                                                    response = await client.chat.completions.create(
-                                                                                                                                                                                                                                                                            model="gpt-4.1-mini",
-                                                                                                                                                                                                                                                                                    messages=messages,
-                                                                                                                                                                                                                                                                                            temperature=0.4
-                                                                                                                                                                                                                                                                                                )
-
-                                                                                                                                                                                                                                                                                                    return response.choices[0].message.content
+async def create_summary(book_context):
+    response = await get_client().chat.completions.create(
+        model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+        messages=[
+            {"role": "system", "content": "Create accurate study notes using only the supplied book excerpts. Do not add unsupported facts."},
+            {"role": "user", "content": "Summarise these excerpts with headings, key points, definitions, and page references:\n\n" + book_context},
+        ],
+        temperature=0.3,
+    )
+    return response.choices[0].message.content or "I couldn't create a summary."
 
 
-                                                                                                                                                                                                                                                                                                    async def create_summary(book_context):
-                                                                                                                                                                                                                                                                                                        response = await client.chat.completions.create(
-                                                                                                                                                                                                                                                                                                                model="gpt-4.1-mini",
-                                                                                                                                                                                                                                                                                                                        messages=[
-                                                                                                                                                                                                                                                                                                                                    {
-                                                                                                                                                                                                                                                                                                                                                    "role": "system",
-                                                                                                                                                                                                                                                                                                                                                                    "content": "Create clear, accurate study notes from the supplied book content."
-                                                                                                                                                                                                                                                                                                                                                                                },
-                                                                                                                                                                                                                                                                                                                                                                                            {
-                                                                                                                                                                                                                                                                                                                                                                                                            "role": "user",
-                                                                                                                                                                                                                                                                                                                                                                                                                            "content": (
-                                                                                                                                                                                                                                                                                                                                                                                                                                                "Summarise this content with headings, key points "
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                    "and important definitions:\n\n" + book_context
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                }
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        ],
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                temperature=0.3
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )
-
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        return response.choices[0].message.content
-
-
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        async def generate_quiz(book_context):
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            response = await client.chat.completions.create(
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    model="gpt-4.1-mini",
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            messages=[
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        "role": "system",
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        "content": "You are an educational quiz creator."
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    },
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                "role": "user",
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                "content": (
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    "Create 5 multiple-choice questions from this book content. "
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        "Give four options and identify the correct answer with a short explanation:\n\n"
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            + book_context
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            )
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                ],
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        temperature=0.5
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            )
-
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                return response.choices[0].message.content
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                
+async def generate_quiz(book_context):
+    response = await get_client().chat.completions.create(
+        model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+        messages=[
+            {"role": "system", "content": "You are an educational quiz creator. Use only the supplied book excerpts."},
+            {"role": "user", "content": "Create 5 multiple-choice questions. Give four options, mark the correct answer, explain it briefly, and include page references where possible:\n\n" + book_context},
+        ],
+        temperature=0.4,
+    )
+    return response.choices[0].message.content or "I couldn't create a quiz."
