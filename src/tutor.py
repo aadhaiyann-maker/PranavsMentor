@@ -7,10 +7,13 @@ _client = None
 def get_client():
     global _client
     if _client is None:
-        api_key = os.getenv("OPENAI_API_KEY")
+        api_key = os.getenv("GROQ_API_KEY")
         if not api_key:
-            raise RuntimeError("OPENAI_API_KEY is not configured.")
-        _client = AsyncOpenAI(api_key=api_key)
+            raise RuntimeError("GROQ_API_KEY is not configured.")
+        _client = AsyncOpenAI(
+            api_key=api_key,
+            base_url="https://api.groq.com/openai/v1",
+        )
     return _client
 
 
@@ -37,7 +40,7 @@ async def ask_tutor(question, book_context, history=None):
         ),
     })
     response = await get_client().chat.completions.create(
-        model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+        model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
         messages=messages,
         temperature=0.3,
     )
@@ -46,7 +49,7 @@ async def ask_tutor(question, book_context, history=None):
 
 async def create_summary(book_context):
     response = await get_client().chat.completions.create(
-        model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+        model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
         messages=[
             {"role": "system", "content": "Create accurate study notes using only the supplied book excerpts. Do not add unsupported facts."},
             {"role": "user", "content": "Summarise these excerpts with headings, key points, definitions, and page references:\n\n" + book_context},
@@ -58,7 +61,7 @@ async def create_summary(book_context):
 
 async def generate_quiz(book_context):
     response = await get_client().chat.completions.create(
-        model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+        model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
         messages=[
             {"role": "system", "content": "You are an educational quiz creator. Use only the supplied book excerpts."},
             {"role": "user", "content": "Create 5 multiple-choice questions. Give four options, mark the correct answer, explain it briefly, and include page references where possible:\n\n" + book_context},
