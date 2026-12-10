@@ -16,6 +16,10 @@ from src.database import (
     init_db,
     list_books,
     save_history,
+    get_profile,
+    set_profile,
+    assign_profile_book,
+    get_profile_book,
 )
 from src.pdf_ingest import process_pdf
 from src.tutor import ask_tutor, create_summary, generate_quiz
@@ -46,11 +50,11 @@ def format_book_context(rows, max_chars=24000):
     return "\n".join(parts)
 
 
-async def get_latest_book():
-    books = await list_books()
-    if not books:
+async def get_latest_book(user_id, profile):
+    selected = await get_profile_book(user_id, profile)
+    if not selected:
         return None
-    book_id, title = books[-1]
+    book_id, title = selected
     rows = await get_chunks(book_id)
     return book_id, title, format_book_context(rows)
 
@@ -62,7 +66,9 @@ async def start(message: Message):
         "I am your AI Book Tutor. Upload a PDF book to begin.\n\n"
         "Commands:\n"
         "/books - List uploaded books\n"
-        "/ask your question - Ask about the latest uploaded book\n"
+        "/parsons - Switch to Parsons Ophthalmology Coach\n"
+        "/general - Switch to General Book Tutor\n"
+        "/ask your question - Ask about the selected profile's book\n"
         "/summary - Summarise the latest uploaded book\n"
         "/quiz - Create a quiz from the latest uploaded book\n"
         "/help - Show these instructions"
@@ -72,6 +78,21 @@ async def start(message: Message):
 @dp.message(Command("help"))
 async def help_command(message: Message):
     await start(message)
+
+
+@dp.message(Command("parsons"))
+async def parsons_command(message: Message):
+    await set_profile(message.from_user.id, "parsons")
+    await message.answer(
+        "Parsons Ophthalmology Coach selected. Upload your Parsons' Diseases of the Eye PDF now. "
+        "This profile will use Parsons-specific teaching, British terminology, and strict page citations."
+    )
+
+
+@dp.message(Command("general"))
+async def general_command(message: Message):
+    await set_profile(message.from_user.id, "general")
+    await message.answer("General Book Tutor selected. Upload a book for this profile.")
 
 
 @dp.message(Command("books"))
@@ -86,14 +107,15 @@ async def books_command(message: Message):
 
 @dp.message(Command("summary"))
 async def summary_command(message: Message):
-    book = await get_latest_book()
+    profile = await get_profile(message.from_user.id)
+    book = await get_latest_book(message.from_user.id, profile)
     if not book or not book[2]:
         await message.answer("Please upload a text-based PDF book first.")
         return
     book_id, title, context = book
     await message.answer(f"Preparing a summary of {title}...")
     try:
-        summary = await create_summary(context)
+        summary = await create_summary(context, profile)
         await message.answer(summary[:4000])
     except Exception:
         logger.exception("Summary generation failed")
@@ -109,7 +131,7 @@ async def quiz_command(message: Message):
     book_id, title, context = book
     await message.answer(f"Creating a quiz from {title}...")
     try:
-        quiz = await generate_quiz(context)
+        quiz = await generate_quiz(context, profile)
         await message.answer(quiz[:4000])
     except Exception:
         logger.exception("Quiz generation failed")
@@ -140,7 +162,7 @@ async def answer_question(message: Message, question: str):
             history.append({"role": "user", "content": old_question})
             history.append({"role": "assistant", "content": old_answer})
 
-        answer = await ask_tutor(question, context, history)
+        answer = await ask_tutor(question, context, history, profile)
         await save_history(message.from_user.id, book_id, question, answer)
         await message.answer(answer[:4000])
     except Exception:
@@ -178,6 +200,14 @@ async def receive_pdf(message: Message):
             book_id,
             [(chunk["page"], chunk["text"]) for chunk in chunks],
         )
+        profile = await get_profile(message.from_user.id)
+        if profile == "parsons" and "parsons" not in title.lower():
+            await message.answer(
+                "You're in Parsons mode, but this file name does not identify it as Parsons. "
+                "Please upload Parsons' Diseases of the Eye, or use /general for another book."
+            )
+            return
+        await assign_profile_book(message.from_user.id, profile, book_id)
         await message.answer(
             f"✅ Added **{title}** successfully!\n"
             f"Extracted {len(chunks)} text sections.\n\n"
