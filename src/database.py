@@ -44,6 +44,11 @@ async def init_db():
                 book_id INTEGER NOT NULL,
                 PRIMARY KEY (user_id, profile)
             );
+
+            CREATE TABLE IF NOT EXISTS selected_books (
+                user_id INTEGER PRIMARY KEY,
+                book_id INTEGER NOT NULL
+            );
         """)
         await db.commit()
 
@@ -68,11 +73,27 @@ async def add_chunks(book_id, chunks):
 
 
 async def list_books():
+    """List every book in the shared library."""
     async with aiosqlite.connect(DB_PATH) as db:
         cursor = await db.execute(
-            "SELECT id, title FROM books ORDER BY id"
+            "SELECT id, title FROM books ORDER BY title COLLATE NOCASE"
         )
         return await cursor.fetchall()
+
+
+async def select_book(user_id, book_id):
+    """Set the shared-library book selected by one Telegram user."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        cursor = await db.execute("SELECT id FROM books WHERE id = ?", (book_id,))
+        if not await cursor.fetchone():
+            return False
+        await db.execute(
+            """INSERT INTO selected_books (user_id, book_id) VALUES (?, ?)
+               ON CONFLICT(user_id) DO UPDATE SET book_id = excluded.book_id""",
+            (user_id, book_id),
+        )
+        await db.commit()
+        return True
 
 
 async def get_chunks(book_id):
@@ -127,17 +148,22 @@ async def set_profile(user_id, profile):
 
 
 async def assign_profile_book(user_id, profile, book_id):
-    async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute(
-            """INSERT INTO profile_books (user_id, profile, book_id) VALUES (?, ?, ?)
-               ON CONFLICT(user_id, profile) DO UPDATE SET book_id = excluded.book_id""",
-            (user_id, profile, book_id)
-        )
-        await db.commit()
+    # Backwards-compatible function name: book selection is now shared-library based.
+    await select_book(user_id, book_id)
 
 
 async def get_profile_book(user_id, profile):
     async with aiosqlite.connect(DB_PATH) as db:
+        cursor = await db.execute(
+            """SELECT b.id, b.title FROM books b
+               JOIN selected_books s ON s.book_id = b.id
+               WHERE s.user_id = ?""",
+            (user_id,)
+        )
+        row = await cursor.fetchone()
+        if row:
+            return row
+        # Migrate gracefully for users who had a book selected before this update.
         cursor = await db.execute(
             """SELECT b.id, b.title FROM books b
                JOIN profile_books p ON p.book_id = b.id
@@ -145,4 +171,10 @@ async def get_profile_book(user_id, profile):
             (user_id, profile)
         )
         row = await cursor.fetchone()
+        if row:
+            await db.execute(
+                "INSERT OR REPLACE INTO selected_books (user_id, book_id) VALUES (?, ?)",
+                (user_id, row[0])
+            )
+            await db.commit()
         return row
