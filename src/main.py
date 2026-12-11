@@ -20,6 +20,7 @@ from src.database import (
     set_profile,
     assign_profile_book,
     get_profile_book,
+    select_book,
 )
 from src.pdf_ingest import process_pdf
 from src.tutor import ask_tutor, create_summary, generate_quiz
@@ -65,7 +66,8 @@ async def start(message: Message):
         "👋 Welcome to PranavsMentor!\n\n"
         "I am your AI Book Tutor. Upload a PDF book to begin.\n\n"
         "Commands:\n"
-        "/books - List uploaded books\n"
+        "/books - Browse the shared textbook library\n"
+        "/use BOOK_ID - Select a book from the library\n"
         "/parsons - Switch to Parsons Ophthalmology Coach\n"
         "/general - Switch to General Book Tutor\n"
         "/ask your question - Ask about the selected profile's book\n"
@@ -99,10 +101,27 @@ async def general_command(message: Message):
 async def books_command(message: Message):
     books = await list_books()
     if not books:
-        await message.answer("No books uploaded yet. Please send me a PDF file.")
+        await message.answer("The shared library is empty. Upload a permitted PDF to add the first textbook.")
         return
     lines = [f"{book_id}. {title}" for book_id, title in books]
-    await message.answer("📚 Your books:\n" + "\n".join(lines))
+    await message.answer(
+        "📚 Shared textbook library (available to everyone using this bot):\n"
+        + "\n".join(lines)
+        + "\n\nChoose one with /use BOOK_ID"
+    )
+
+
+@dp.message(Command("use"))
+async def use_book_command(message: Message):
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2 or not parts[1].strip().isdigit():
+        await message.answer("Use this format: /use 3\nReplace 3 with the book ID shown in /books.")
+        return
+    book_id = int(parts[1].strip())
+    if await select_book(message.from_user.id, book_id):
+        await message.answer(f"✅ Book {book_id} selected. You can now ask questions, use /summary, or /quiz.")
+    else:
+        await message.answer("I couldn't find that book ID. Please check /books.")
 
 
 @dp.message(Command("summary"))
